@@ -253,7 +253,7 @@ static int s_expectAnswer = 0;
 #endif /* WORKAROUND_ERRONEOUS_ANSWER */
 
 
-static int s_cell_info_rate_ms = INT_MAX;
+[[maybe_unused]] static int s_cell_info_rate_ms = INT_MAX;
 static int s_mcc = 0;
 static int s_mnc = 0;
 static int s_lac = 0;
