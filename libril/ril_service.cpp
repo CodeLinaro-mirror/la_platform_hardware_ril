@@ -61,7 +61,7 @@ using android::sp;
 #endif
 
 RIL_RadioFunctions *s_vendorFunctions = NULL;
-static CommandInfo *s_commands;
+[[maybe_unused]] static CommandInfo *s_commands;
 
 struct RadioImpl;
 
