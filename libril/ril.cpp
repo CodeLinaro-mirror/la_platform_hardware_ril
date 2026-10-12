@@ -3178,6 +3178,11 @@ static void dispatchSignalStrengthConfigEx(Parcel &p, RequestInfo *pRI) {
                    if (sigConfig[i].config_type[l] == RIL_SIGNAL_STRENGTH_CONFIG_TYPE_DELTA)
                    {
                        status = p.readInt32(&t);
+                       if (status != NO_ERROR || t < 0 || t > UINT16_MAX) {
+                           free(sigConfig);
+                           free(sigConfigPtrs);
+                           goto invalid;
+                       }
                        sigConfig[i].config_data[k].ConfigData.delta = static_cast<uint16_t>(t);
                        appendPrintBuf("%sdelta=%u, ", printBuf,
                            sigConfig[i].config_data[k].ConfigData.delta);
@@ -3198,6 +3203,11 @@ static void dispatchSignalStrengthConfigEx(Parcel &p, RequestInfo *pRI) {
                        for (int m = 0; m < threshold_len; m++)
                        {
                            status = p.readInt32(&t);
+                           if (status != NO_ERROR) {
+                               free(sigConfig);
+                               free(sigConfigPtrs);
+                               goto invalid;
+                           }
                            sigConfig[i].config_data[k].ConfigData.ConfigThresholdList.threshold
                                .threshold_info[m] = static_cast<int32_t>(t);
                            appendPrintBuf("%sitemID=%d, threshold=%d, ", printBuf, m,
@@ -3209,6 +3219,11 @@ static void dispatchSignalStrengthConfigEx(Parcel &p, RequestInfo *pRI) {
                        RIL_SIGNAL_STRENGTH_CONFIG_TYPE_HYSTERESIS_DB)
                    {
                        status = p.readInt32(&t);
+                       if (status != NO_ERROR || t < 0 || t > UINT16_MAX) {
+                           free(sigConfig);
+                           free(sigConfigPtrs);
+                           goto invalid;
+                       }
                        sigConfig[i].config_data[k].ConfigData.ConfigThresholdList.hysteresis_db =
                            static_cast<uint16_t>(t);
                        appendPrintBuf("%shysteresis delta=%u, ", printBuf,
@@ -4752,6 +4767,19 @@ static void responseRilSignalStrengthV11(Parcel &p, RIL_SignalStrength_v11 *p_cu
     p.writeInt32(p_cur->NB1_NTN_SignalStrength.cqi);
     p.writeInt32(p_cur->NB1_NTN_SignalStrength.timingAdvance);
     p.writeInt32(p_cur->NB1_NTN_SignalStrength.rssi);
+
+    if (p_cur->NR5G_NTN_SignalStrength.rsrp == -1 * SHRT_MIN) {
+        p_cur->NR5G_NTN_SignalStrength.rsrp = INT_MAX;
+    }
+    if (p_cur->NR5G_NTN_SignalStrength.rsrq == -1 * SHRT_MIN) {
+        p_cur->NR5G_NTN_SignalStrength.rsrq = INT_MAX;
+    }
+    if (p_cur->NR5G_NTN_SignalStrength.rssnr == -1 * SHRT_MIN) {
+        p_cur->NR5G_NTN_SignalStrength.rssnr = INT_MAX;
+    }
+    p.writeInt32(p_cur->NR5G_NTN_SignalStrength.rsrp);
+    p.writeInt32(p_cur->NR5G_NTN_SignalStrength.rsrq);
+    p.writeInt32(p_cur->NR5G_NTN_SignalStrength.rssnr);
 }
 
 static int responseRilSignalStrength(Parcel &p,
@@ -4780,9 +4808,10 @@ static int responseRilSignalStrength(Parcel &p,
             EVDO_SS.signalNoiseRatio=%d,\
             LTE_SS.signalStrength=%d,LTE_SS.rsrp=%d,LTE_SS.rsrq=%d,\
             LTE_SS.rssnr=%d,LTE_SS.cqi=%d,LTE_SS.timingAdvance=%d,TDSCDMA_SS.rssnr=%d,\
-            NR5G_SS.rsrp=%d,NR5G_SS.rsrq=%d,NR5G_SS.rsrp=%d, NB1_NTN_SS.signalStrength=%d,\
+            NR5G_SS.rsrp=%d,NR5G_SS.rsrq=%d,NR5G_SS.rssnr=%d, NB1_NTN_SS.signalStrength=%d,\
             NB1_NTN_SS.rsrp=%d,NB1_NTN_SS.rsrq=%d,NB1_NTN_SS.rssnr=%d,NB1_NTN_SS.cqi=%d,\
-            NB1_NTN_SS.timingAdvance=%d]",
+            NB1_NTN_SS.timingAdvance=%d, NR5G_NTN_SS.rsrp=%d,NR5G_NTN_SS.rsrq=%d,\
+            NR5G_NTN_SS.rssnr=%d]",
             printBuf,
             p_cur->GSM_SignalStrength.signalStrength,
             p_cur->GSM_SignalStrength.bitErrorRate,
@@ -4810,7 +4839,10 @@ static int responseRilSignalStrength(Parcel &p,
             p_cur->NB1_NTN_SignalStrength.rsrq,
             p_cur->NB1_NTN_SignalStrength.rssnr,
             p_cur->NB1_NTN_SignalStrength.cqi,
-            p_cur->NB1_NTN_SignalStrength.timingAdvance);
+            p_cur->NB1_NTN_SignalStrength.timingAdvance,
+            p_cur->NR5G_NTN_SignalStrength.rsrp,
+            p_cur->NR5G_NTN_SignalStrength.rsrq,
+            p_cur->NR5G_NTN_SignalStrength.rssnr);
     closeResponse;
     return 0;
 }
@@ -5173,6 +5205,22 @@ static int responseCellInfoListV12(Parcel &p, void *response, size_t responselen
                 p.writeInt32(p_cur->CellInfo.nb1_ntn.signalStrengthLte.cqi);
                 p.writeInt32(p_cur->CellInfo.nb1_ntn.signalStrengthLte.timingAdvance);
                 p.writeInt32(p_cur->CellInfo.nb1_ntn.signalStrengthLte.rssi);
+                break;
+            }
+            case RIL_CELL_INFO_TYPE_NR5G_NTN: {
+                p.writeCString(p_cur->CellInfo.nr5g_ntn.cellIdentityNr.mcc);
+                p.writeCString(p_cur->CellInfo.nr5g_ntn.cellIdentityNr.mnc);
+                p.writeUint64(p_cur->CellInfo.nr5g_ntn.cellIdentityNr.nci);
+                p.writeUint32(p_cur->CellInfo.nr5g_ntn.cellIdentityNr.pci);
+                p.writeInt32(p_cur->CellInfo.nr5g_ntn.cellIdentityNr.tac);
+                p.writeInt32(p_cur->CellInfo.nr5g_ntn.cellIdentityNr.nrarfcn);
+
+                p.writeInt32(p_cur->CellInfo.nr5g_ntn.signalStrengthNr.rsrp);
+                p.writeInt32(p_cur->CellInfo.nr5g_ntn.signalStrengthNr.rsrq);
+                p.writeInt32(p_cur->CellInfo.nr5g_ntn.signalStrengthNr.rssnr);
+                // Mark the optional field so readers can distinguish it from the next record.
+                p.writeInt32(RIL_CELL_INFO_NR5G_NTN_LAC_MARKER);
+                p.writeInt32(p_cur->CellInfo.nr5g_ntn.cellIdentityNr.lac);
                 break;
             }
         }
