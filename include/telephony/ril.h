@@ -378,7 +378,8 @@ typedef enum {
     CALL_MODE_GSM = 0,       /**< GSM call*/
     CALL_MODE_UMTS = 1,      /**< UMTS call*/
     CALL_MODE_LTE = 2,       /**< LTE call*/
-    CALL_MODE_NR5G = 3       /**< NR5G call*/
+    CALL_MODE_NR5G = 3,      /**< NR5G call*/
+    CALL_MODE_NR5G_NTN = 4   /**< NR5G-NTN call*/
 } RIL_CallMode;
 
 typedef enum {
@@ -420,7 +421,8 @@ typedef enum {
     RADIO_TECH_IWLAN = 18,
     RADIO_TECH_LTE_CA = 19,
     RADIO_TECH_5G = 20,
-    RADIO_TECH_NB1_NTN = 21 // NB1 NTN
+    RADIO_TECH_NB1_NTN = 21, // NB1 NTN
+    RADIO_TECH_NR5G_NTN = 22 // NR5G NTN
 } RIL_RadioTechnology;
 
 typedef enum {
@@ -622,7 +624,8 @@ typedef struct {
     RIL_CallType    type;         /* -1 = Unknown , 0 = voice call, 1 = voice ip call, 2 = emergency call,
                                      3 = emergency ip call, 4 = automotive eCall */
     char *          reason;       /* Call reason for incoming PS call. */
-    RIL_CallMode    mode;       /* -1 = Unknown , 0 = GSM call, 1 = UMTS call, 2 = LTE call, 3 = NR5G call */
+    RIL_CallMode    mode;       /* -1 = Unknown, 0 = GSM, 1 = UMTS, 2 = LTE, 3 = NR5G,
+                                   10 = NR5G-NTN */
     RIL_AecsCallState aecs_call_state; /* Call state for an AECS call. */
 } RIL_Call;
 
@@ -2038,19 +2041,28 @@ typedef struct {
 
 typedef struct
 {
-    int32_t rsrp;        /* The current Reference Signal Receive Power in dBm multipled by -1.
-                          * Range: 44 to 140 dBm
-                          * SHRT_MAX: 0x7FFF denotes modem is not in EN-DC connected mode.
-                          * INT_MAX: 0x7FFFFFFF denotes invalid value.
+    int32_t rsrp;        /* Reference Signal Receive Power, in dBm, multiplied by -1.
+                          * Common to standard NR5G and NR5G-NTN:
+                          *   QMI source range: -44 to -140 dBm.
+                          *   RIL range after sign conversion: 44 to 140.
+                          * QMI invalid value: -32768.
+                          * RIL invalid value: INT_MAX (0x7FFFFFFF).
                           * Reference: 3GPP TS 38.215 */
-    int32_t rsrq;        /* The current Reference Signal Receive Quality in dB multiplied by -1.
-                          * Range: 20 to 3 dB.
-                          * INT_MAX: 0x7FFFFFFF denotes invalid value.
+    int32_t rsrq;        /* Reference Signal Receive Quality, in signed dB,
+                          * multiplied by -1.
+                          * Common to standard NR5G and NR5G-NTN:
+                          *   QMI source range: -43 to 20 dB.
+                          *   RIL range after sign conversion: 43 to 20.
+                          * QMI invalid value: -32768.
+                          * RIL invalid value: INT_MAX (0x7FFFFFFF).
                           * Reference: 3GPP TS 38.215 */
-    int32_t rssnr;       /* The current reference signal signal-to-noise ratio in 0.1 dB units.
-                          * Range: -200 to +300 (-200 = -20.0 dB, +300 = 30dB).
-                          * SHRT_MAX : 0x7FFF denotes modem is not in EN-DC connected mode.
-                          * INT_MAX : 0x7FFFFFFF denotes invalid value. */
+    int32_t rssnr;       /* Reference Signal SNR in 0.1 dB units.
+                          * Common to standard NR5G and NR5G-NTN:
+                          *   QMI and RIL range: -230 to 400
+                          *   (-23.0 to 40.0 dB).
+                          * SNR is passed to RIL without sign conversion.
+                          * QMI invalid value: -32768.
+                          * RIL invalid value: INT_MAX (0x7FFFFFFF). */
 }RIL_NR5G_SignalStrength;
 
 /* Deprecated, use RIL_SignalStrength_v11 */
@@ -2091,6 +2103,7 @@ typedef struct {
     RIL_TD_SCDMA_SignalStrength TD_SCDMA_SignalStrength;
     RIL_NR5G_SignalStrength     NR5G_SignalStrength;
     RIL_LTE_SignalStrength_v8   NB1_NTN_SignalStrength;
+    RIL_NR5G_SignalStrength     NR5G_NTN_SignalStrength;
 } RIL_SignalStrength_v11;
 
 typedef struct {
@@ -2221,6 +2234,23 @@ typedef struct {
   RIL_NR5G_SignalStrength signalStrengthNr;
 } RIL_CellInfoNr;
 
+/* NR5G-NTN extends the NR identity with the optional 3GPP LAC.  Keep this
+ * separate from RIL_CellIdentityNr so terrestrial NR's identity stays unchanged. */
+typedef struct {
+    char mcc[MAX_RIL_MCC_MNC_SIZE];
+    char mnc[MAX_RIL_MCC_MNC_SIZE];
+    uint64_t nci;
+    uint32_t pci;
+    int32_t tac;
+    int32_t nrarfcn;
+    int32_t lac; /* 0..65535; INT_MAX if unavailable */
+} RIL_CellIdentityNrNtn;
+
+typedef struct {
+  RIL_CellIdentityNrNtn cellIdentityNr;
+  RIL_NR5G_SignalStrength signalStrengthNr;
+} RIL_CellInfoNrNtn;
+
 // Must be the same as CellInfo.TYPE_XXX
 typedef enum {
   RIL_CELL_INFO_TYPE_GSM    = 1,
@@ -2229,7 +2259,8 @@ typedef enum {
   RIL_CELL_INFO_TYPE_WCDMA  = 4,
   RIL_CELL_INFO_TYPE_TD_SCDMA  = 5,
   RIL_CELL_INFO_TYPE_NR5G  = 6,
-  RIL_CELL_INFO_TYPE_NB1_NTN = 7     /**< NB1 NTN */
+  RIL_CELL_INFO_TYPE_NB1_NTN = 7,    /**< NB1 NTN */
+  RIL_CELL_INFO_TYPE_NR5G_NTN = 8    /**< NR5G NTN */
 } RIL_CellInfoType;
 
 // Must be the same as CellInfo.TIMESTAMP_TYPE_XXX
@@ -2268,8 +2299,15 @@ typedef struct {
     RIL_CellInfoTdscdma     tdscdma;
     RIL_CellInfoNr          nr;
     RIL_CellInfoLte_v12     nb1_ntn;
+    RIL_CellInfoNrNtn       nr5g_ntn;
   } CellInfo;
 } RIL_CellInfo_v12;
+
+/* Serialized NR5G-NTN CellInfo extension marker.  It is followed by the LAC and
+ * is reserved outside the RIL_CellInfoType range so it cannot be confused with
+ * the next cell record when older payloads omit the optional field.
+ */
+#define RIL_CELL_INFO_NR5G_NTN_LAC_MARKER 0x4E544E4C
 
 
 /* Names of the CDMA info records (C.S0005 section 3.7.5) */
@@ -2621,7 +2659,7 @@ typedef struct {
 
 #define RIL_SIG_CONFIG_MAX 4
 #define RIL_SIG_CONFIG_TYPE_MAX 3
-#define RIL_THRESHOLD_LIST_MAX 10
+#define RIL_THRESHOLD_LIST_MAX 32
 #define RIL_SIG_MEASUREMENT_TYPE_MAX 8
 typedef enum {
    RIL_SIGNAL_STRENGTH_CONFIG_TYPE_DELTA = 1,        /* Signal strength delta provided. */
